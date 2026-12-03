@@ -1,0 +1,10 @@
+{
+  "name": "Remix CrisisWeave",
+  "description": "Community Crisis Simulation and Response Intelligence platform for disaster reporting, affected-zone clustering, explainable urgency prioritization, rescue tracking, and hazard simulation.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

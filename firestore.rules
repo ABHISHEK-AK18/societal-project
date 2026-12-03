@@ -1,0 +1,303 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'kinglokee76@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isCoordinator() {
+      return isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/operatives/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/operatives/$(request.auth.uid)).data.role == 'coordinator'
+      );
+    }
+
+    // --- Validation Blueprints (Pillar 2: Anti-Update-Gap) ---
+    function isValidOperativeProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'callsign', 'unitName', 'role', 'visibility', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'callsign', 'unitName', 'role', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.callsign is string && data.callsign.size() >= 2 && data.callsign.size() <= 32
+        && data.unitName is string && data.unitName.size() >= 2 && data.unitName.size() <= 80
+        && data.role in ['citizen', 'field_operative', 'coordinator']
+        && data.visibility == 'operational'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateContact(data) {
+      return data.keys().hasAll(['ownerId', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'phone', 'badgeNumber', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
+        && (!('badgeNumber' in data) || (data.badgeNumber is string && data.badgeNumber.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'id', 'reporterId', 'channel', 'category', 'severity',
+          'lat', 'lng', 'locationLabel', 'description',
+          'affectedPeople', 'trappedCount', 'vulnerablePresent',
+          'status', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reporterId', 'channel', 'category', 'severity',
+          'lat', 'lng', 'locationLabel', 'description',
+          'affectedPeople', 'trappedCount', 'vulnerablePresent',
+          'status', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.reporterId)
+        && data.channel in ['web', 'sms', 'offline_sync']
+        && data.category in ['flood', 'fire', 'earthquake', 'medical', 'road_block', 'power_outage']
+        && data.severity in ['critical', 'high', 'medium', 'low']
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.locationLabel is string && data.locationLabel.size() >= 2 && data.locationLabel.size() <= 120
+        && data.description is string && data.description.size() >= 4 && data.description.size() <= 500
+        && data.affectedPeople is number && data.affectedPeople >= 0 && data.affectedPeople <= 100000
+        && data.trappedCount is number && data.trappedCount >= 0 && data.trappedCount <= 10000
+        && data.vulnerablePresent is bool
+        && data.status in ['open', 'dispatched', 'resolved']
+        && data.visibility == 'operational'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidZoneOverride(data) {
+      return data.keys().hasAll(['zoneId', 'overrideScore', 'reason', 'coordinatorId', 'coordinatorName', 'visibility', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['zoneId', 'overrideScore', 'reason', 'coordinatorId', 'coordinatorName', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidId(data.zoneId)
+        && data.overrideScore is number && data.overrideScore >= 0 && data.overrideScore <= 100
+        && data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 300
+        && isValidId(data.coordinatorId)
+        && data.coordinatorName is string && data.coordinatorName.size() >= 1 && data.coordinatorName.size() <= 80
+        && data.visibility == 'operational'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRescueTeam(data) {
+      return data.keys().hasAll(['id', 'name', 'unitType', 'status', 'lat', 'lng', 'assignedZoneId', 'personnelCount', 'updatedBy', 'visibility', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'unitType', 'status', 'lat', 'lng', 'assignedZoneId', 'personnelCount', 'updatedBy', 'visibility', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.unitType in ['boat_rescue', 'fire_tender', 'medical_ambulance', 'urban_sar', 'relief_logistics']
+        && data.status in ['available', 'en_route', 'on_scene', 'returning']
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.assignedZoneId is string && data.assignedZoneId.size() <= 128
+        && data.personnelCount is number && data.personnelCount >= 1 && data.personnelCount <= 100
+        && isValidId(data.updatedBy)
+        && data.visibility == 'operational'
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorId', 'actorName', 'actionType', 'targetId', 'summary', 'visibility', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorId', 'actorName', 'actionType', 'targetId', 'summary', 'visibility', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.actorId)
+        && data.actorId == request.auth.uid
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80
+        && data.actionType in ['urgency_override', 'team_dispatch', 'supply_allocation', 'report_verified', 'config_update']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 300
+        && data.visibility == 'operational'
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: /admins/{uid} ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isBootstrappedAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // --- Collection: /operatives/{uid} ---
+    match /operatives/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (existing().visibility == 'operational' || isOwner(uid));
+      allow list: if isSignedIn() && (resource.data.visibility == 'operational' || resource.data.uid == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(uid)
+        && isValidOperativeProfile(incoming())
+        && incoming().uid == uid
+        && incoming().uid == request.auth.uid
+        && incoming().role in ['citizen', 'field_operative']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(uid)
+        && isValidOperativeProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(uid) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'callsign', 'unitName', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'unitName', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(uid);
+
+      // Pillar 6: Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(docId) && (isOwner(uid) || isAdmin());
+        allow list: if false;
+        allow create: if isVerified()
+          && isValidId(docId)
+          && isOwner(uid)
+          && isValidPrivateContact(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isValidId(docId)
+          && isValidPrivateContact(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && (
+            (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'badgeNumber', 'updatedAt'])) ||
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['badgeNumber', 'updatedAt']))
+          );
+        allow delete: if isAdmin() && isValidId(docId);
+      }
+    }
+
+    // --- Collection: /reports/{reportId} ---
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().visibility == 'operational' || existing().reporterId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.visibility == 'operational' || resource.data.reporterId == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().id == reportId
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().id == existing().id
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'severity', 'description', 'updatedAt'])) ||
+          (existing().status != 'resolved' && existing().reporterId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'affectedPeople', 'trappedCount', 'vulnerablePresent', 'updatedAt'])) ||
+          (existing().status != 'resolved' && isCoordinator() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'severity', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // --- Collection: /zone_overrides/{zoneId} ---
+    match /zone_overrides/{zoneId} {
+      allow get: if isSignedIn() && isValidId(zoneId) && existing().visibility == 'operational';
+      allow list: if isSignedIn() && resource.data.visibility == 'operational';
+
+      allow create: if isVerified()
+        && isValidId(zoneId)
+        && isValidZoneOverride(incoming())
+        && incoming().zoneId == zoneId
+        && incoming().coordinatorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(zoneId)
+        && isValidZoneOverride(incoming())
+        && incoming().zoneId == existing().zoneId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['overrideScore', 'reason', 'coordinatorId', 'coordinatorName', 'updatedAt'])) ||
+          (incoming().coordinatorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['overrideScore', 'reason', 'coordinatorId', 'coordinatorName', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(zoneId);
+    }
+
+    // --- Collection: /rescue_teams/{teamId} ---
+    match /rescue_teams/{teamId} {
+      allow get: if isSignedIn() && isValidId(teamId) && existing().visibility == 'operational';
+      allow list: if isSignedIn() && resource.data.visibility == 'operational';
+
+      allow create: if isVerified()
+        && isValidId(teamId)
+        && isValidRescueTeam(incoming())
+        && incoming().id == teamId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(teamId)
+        && isValidRescueTeam(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lat', 'lng', 'assignedZoneId', 'personnelCount', 'updatedBy', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lat', 'lng', 'assignedZoneId', 'updatedBy', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(teamId);
+    }
+
+    // --- Collection: /audit_logs/{logId} ---
+    match /audit_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && existing().visibility == 'operational';
+      allow list: if isSignedIn() && resource.data.visibility == 'operational';
+
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}

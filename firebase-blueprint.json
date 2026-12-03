@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted server-managed admin marker document for elevated permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid"]
+    },
+    "OperativeProfile": {
+      "title": "OperativeProfile",
+      "description": "Public operational callsign and unit info for authenticated field operatives (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "callsign": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "unitName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["citizen", "field_operative", "coordinator"] },
+        "visibility": { "type": "string", "enum": ["operational"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "callsign", "unitName", "role", "visibility", "createdAt", "updatedAt"]
+    },
+    "OperativePrivateContact": {
+      "title": "OperativePrivateContact",
+      "description": "Isolated PII contact information readable only by the owner or verified admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "badgeNumber": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "updatedAt"]
+    },
+    "EmergencyReport": {
+      "title": "EmergencyReport",
+      "description": "Geotagged disaster report submitted via Web or SMS with offline queue metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel": { "type": "string", "enum": ["web", "sms", "offline_sync"] },
+        "category": { "type": "string", "enum": ["flood", "fire", "earthquake", "medical", "road_block", "power_outage"] },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "locationLabel": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 500 },
+        "affectedPeople": { "type": "number" },
+        "trappedCount": { "type": "number" },
+        "vulnerablePresent": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["open", "dispatched", "resolved"] },
+        "visibility": { "type": "string", "enum": ["operational"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "reporterId",
+        "channel",
+        "category",
+        "severity",
+        "lat",
+        "lng",
+        "locationLabel",
+        "description",
+        "affectedPeople",
+        "trappedCount",
+        "vulnerablePresent",
+        "status",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ZoneOverride": {
+      "title": "ZoneOverride",
+      "description": "Human coordinator manual urgency override with mandatory justification.",
+      "type": "object",
+      "properties": {
+        "zoneId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "overrideScore": { "type": "number" },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "coordinatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coordinatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "visibility": { "type": "string", "enum": ["operational"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["zoneId", "overrideScore", "reason", "coordinatorId", "coordinatorName", "visibility", "createdAt", "updatedAt"]
+    },
+    "RescueTeamState": {
+      "title": "RescueTeamState",
+      "description": "Live status and assignment of a rescue unit.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "unitType": { "type": "string", "enum": ["boat_rescue", "fire_tender", "medical_ambulance", "urban_sar", "relief_logistics"] },
+        "status": { "type": "string", "enum": ["available", "en_route", "on_scene", "returning"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "assignedZoneId": { "type": "string", "maxLength": 128 },
+        "personnelCount": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visibility": { "type": "string", "enum": ["operational"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "unitType", "status", "lat", "lng", "assignedZoneId", "personnelCount", "updatedBy", "visibility", "updatedAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable operational audit log for coordinator overrides and dispatches.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actionType": { "type": "string", "enum": ["urgency_override", "team_dispatch", "supply_allocation", "report_verified", "config_update"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "visibility": { "type": "string", "enum": ["operational"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorId", "actorName", "actionType", "targetId", "summary", "visibility", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin lookup collection."
+    },
+    "/operatives/{uid}": {
+      "schema": { "$ref": "#/entities/OperativeProfile" },
+      "description": "Public field operative profiles without PII."
+    },
+    "/operatives/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/OperativePrivateContact" },
+      "description": "Owner-only and admin-only isolated PII contact records."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/EmergencyReport" },
+      "description": "Geotagged disaster incident reports submitted via Web, SMS, or offline queue sync."
+    },
+    "/zone_overrides/{zoneId}": {
+      "schema": { "$ref": "#/entities/ZoneOverride" },
+      "description": "Coordinator overrides to automated urgency scores with mandatory reasoning."
+    },
+    "/rescue_teams/{teamId}": {
+      "schema": { "$ref": "#/entities/RescueTeamState" },
+      "description": "Tracked rescue units and active zone assignments."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Append-only operational audit trail."
+    }
+  }
+}
